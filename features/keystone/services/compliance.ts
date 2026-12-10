@@ -11,6 +11,7 @@ import type { Permission } from '../access'
 import { resolvePolicyFromDb } from '../domain/policy'
 import { asDate, companyToday } from './billingShared'
 import { placeOfLocation } from './salesShared'
+import { completeWorkLines } from './cancellation'
 import { applyMovement, decimal, requireLocationAccess } from './inventory'
 
 /*
@@ -154,6 +155,7 @@ export async function completeJob(db: Db, actor: Actor, args: { jobId: string; e
     const to = blockers.blocked ? 'awaiting_inspection' : 'completed'
     if (to === job.status) throw new DomainError(Codes.GUARD_FAILED, 'Still waiting on a permit or inspection.', { reason: 'permit_open', permits: blockers.permits, inspections: blockers.inspections })
     const v = await casUpdate(uow, { model: 'Job', id: job.id, version: args.expectedVersion, from: [job.status], to, actor, eventType: to === 'completed' ? 'job.completed' : 'job.awaiting_inspection', data: to === 'completed' ? { completedAt: uow.now } : {} })
+    if (to === 'completed') await completeWorkLines(uow, actor, job.id)
     return { status: to, version: v, blockers: blockers.blocked ? blockers : null }
   })
   return { replay: result.replay, ...result.value }

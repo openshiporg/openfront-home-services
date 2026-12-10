@@ -19116,6 +19116,8 @@ type Query {
   quotePriceBook(lines: JSON!, businessUnitId: ID, memberPricing: Boolean, discountBps: Int): JSON
   priceBookVersionReview(versionId: ID!): JSON
   estimateSummary(estimateId: ID!): JSON
+  moneySummary: JSON
+  salesCredit(days: Int): JSON
   agentBindings: JSON
 }
 

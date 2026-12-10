@@ -20,6 +20,9 @@ const bind = <A extends object, R>(fn: (db: Db, actor: Actor, args: A) => Promis
 
 /* Invoices, payments, financing records, AR close and the accounting export (Phase 3). Every mutation takes an idempotency key. */
 export const phase3TypeDefs = graphql`
+  type Query {
+    moneySummary: JSON
+  }
   type Mutation {
     createInvoiceDraft(jobId: ID!, workLineIds: [ID!], items: JSON, payerId: ID, authorizationId: ID, poNumber: String, progressReason: String, discountMinor: String, idempotencyKey: String!): JSON
     discardInvoiceDraft(invoiceId: ID!, expectedVersion: Int!, reason: String, idempotencyKey: String!): JSON
@@ -54,6 +57,9 @@ export const phase3TypeDefs = graphql`
 `
 
 export const phase3Resolvers = {
+  Query: {
+    moneySummary: bind(accounting.moneySummary),
+  },
   Mutation: {
     createInvoiceDraft: bind(invoices.createInvoiceDraft),
     discardInvoiceDraft: bind(invoices.discardInvoiceDraft),

@@ -28,8 +28,11 @@ export function delegateOf(tx: Tx, model: string) {
   }
 }
 
-/** maxWait is how long a transaction may queue for a pooled connection (HS_TX_MAX_WAIT_MS overrides it for load tests). */
+/**
+ * maxWait is how long a transaction may queue for a pooled connection (HS_TX_MAX_WAIT_MS overrides it for load tests). timeout is
+ * how long one may run (HS_TX_TIMEOUT_MS overrides it, for database tests against a slow remote database).
+ */
 export const TRANSACTION_OPTIONS = {
   get maxWait() { return Number.parseInt(process.env.HS_TX_MAX_WAIT_MS ?? '', 10) || 15_000 },
-  timeout: 60_000,
+  get timeout() { return Number.parseInt(process.env.HS_TX_TIMEOUT_MS ?? '', 10) || 60_000 },
 }

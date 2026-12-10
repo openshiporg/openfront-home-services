@@ -20,6 +20,7 @@ import { activeVersionFor, quoteFromVersion, type QuoteRequestLine } from './pri
 import { activePlanCode } from './memberships'
 import { evaluateSaleRights, type EmergencyWaiverInput } from './cancellation'
 import { addressLine, placeOfLocation, sellerBlock, storeRenderedPdf } from './salesShared'
+import { creditSeller } from './credit'
 
 /*
  * Estimates (SM§6, I-E2..I-E5). A version is built as a draft from the ACTIVE price book; its option and
@@ -604,6 +605,7 @@ export async function sellEstimate(db: Db, actor: Actor, args: SellArgs) {
         select: { id: true, amountMinor: true, trade: true, cancellationClass: true, description: true },
       }))
     }
+    await creditSeller(uow, actor, workLines.map(w => w.id))
     const version = await casUpdate(uow, {
       model: 'EstimateVersion', id: row.id, version: row.version, from: ['presented'], to: 'sold', actor, eventType: 'estimate_version.sold',
       data: { soldOptionId: option.id, authorizationId: authorization.id, soldAt: uow.now, depositRequiredMinor: deposit, closedAt: uow.now },
@@ -803,6 +805,7 @@ export async function acceptChangeOrder(db: Db, actor: Actor, args: { changeOrde
         select: { id: true, amountMinor: true, trade: true, cancellationClass: true, description: true },
       }))
     }
+    await creditSeller(uow, actor, added.map(w => w.id))
     for (const r of row.lines.remove) {
       const w = await tx.workLine.findUniqueOrThrow({ where: { id: r.workLineId }, select: { id: true, version: true, status: true } })
       await casUpdate(uow, { model: 'WorkLine', id: w.id, version: w.version, from: ['planned'], to: 'removed', actor, eventType: 'work_line.removed', metadata: { changeOrderId: row.id } })

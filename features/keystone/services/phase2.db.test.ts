@@ -404,6 +404,19 @@ describe.skipIf(!hasTestDatabase)('Phase 2: price book, estimates and cancellati
       await toOnSite(job.visitId, techNina)
       await setVisitStatus(prisma, techNina, { visitId: job.visitId, to: 'working', deviceEventKey: uniqueKey('dev'), idempotencyKey: uniqueKey('s'), now: REAL_NOW })
       expect((await prisma.visit.findUniqueOrThrow({ where: { id: job.visitId } })).status).toBe('working')
+      // The person who recorded the sale has the whole sold-by credit on every line, so commission can be worked out.
+      const credit = await prisma.commissionAttribution.findMany({ where: { workLineId: { in: sold.workLineIds } }, select: { role: true, employeeId: true, sharePct: true } })
+      expect(credit.map(c => [c.role, c.employeeId, c.sharePct.toString()])).toEqual(sold.workLineIds.map(() => ['sold_by', 'seed_emp_patel', '100']))
+      // Finishing the visit finishes the sold work.
+      await setVisitStatus(prisma, techNina, { visitId: job.visitId, to: 'done', deviceEventKey: uniqueKey('dev'), idempotencyKey: uniqueKey('s'), now: REAL_NOW })
+      expect((await prisma.job.findUniqueOrThrow({ where: { id: job.jobId } })).status).toBe('work_complete')
+      expect((await prisma.workLine.findMany({ where: { id: { in: sold.workLineIds } }, select: { status: true } })).map(w => w.status)).toEqual(sold.workLineIds.map(() => 'completed'))
+    })
+
+    it('a sale recorded by someone with no employee record credits nobody', { timeout: 120_000 }, async () => {
+      const job = await bookedJob('ELEC-DIAG', '12–2 PM', 41, 'seed_emp_dawson')
+      const { sold } = await sell(owner, job.jobId, [{ itemKey: 'SAFE-SURGE', quantity: '1' }], { now: SALE, location: 'merchant_place' })
+      expect(await prisma.commissionAttribution.count({ where: { workLineId: { in: sold.workLineIds } } })).toBe(0)
     })
 
     it('an add-on sold at the home: notice issued with both forms; the PDF re-renders; the hold, delivery, expiry', { timeout: 180_000 }, async () => {

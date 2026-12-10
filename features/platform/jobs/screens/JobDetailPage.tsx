@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { JobBilling } from '../../billing/components/JobBilling';
 import { JobSales } from '../../estimates/components/JobSales';
-import { q, companyTimeZone } from '../../lib/server';
+import { q, companyTimeZone, viewer } from '../../lib/server';
 import { eventText, label, quantity, when, windowText, dateText } from '../../lib/format';
 import { Page, Row, Empty, Meta, Section, Status, Stat } from '../../components/ui';
 import { ActionButton } from '../../components/ActionButton';
@@ -26,7 +26,7 @@ const PATH = (id: string) => `/dashboard/platform/jobs/${id}`;
 /** Job detail: visits with who did what when, the status timeline, texts sent, and the job's audit trail. */
 export default async function JobDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [d, tz] = await Promise.all([
+  const [d, tz, me] = await Promise.all([
     q<{ job: Detail | null; messages: { id: string; template: string; status: string; blockedReason: string; version: number; createdAt: string; sentAt: string | null }[]; auditEvents: { eventType: string; at: string; actorUser: { name: string } | null; actorAgent: { name: string } | null }[] }>(`
       query Job($id: ID!, $entity: String!) {
         job(where: { id: $id }) {
@@ -43,6 +43,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
         auditEvents(where: { entityId: { equals: $entity } }, orderBy: [{ seq: asc }], take: 50) { eventType at actorUser { name } actorAgent { name } }
       }`, { id, entity: id }).catch(() => ({ job: null, messages: [], auditEvents: [] })),
     companyTimeZone(),
+    viewer(),
   ]);
   const j = d.job;
   if (!j) notFound();
@@ -67,6 +68,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
             { name: 'reason', label: 'Reason', kind: 'select', options: ['parts', 'customer_decision', 'financing', 'permit', 'authorization', 'access', 'other'].map(v => ({ value: v, label: label(v) })) },
             { name: 'followUpOn', label: 'Follow up on', kind: 'date', required: true, width: 'sm' },
           ]} /> : null}
+          {['work_complete', 'awaiting_inspection'].includes(j.status) && (me.can('canDispatch') || me.can('canManagePermits') || me.can('canManageInvoices')) ? <ActionButton op="completeJob" vars={{ jobId: j.id, expectedVersion: j.version }} confirm="Mark this job completed?" paths={[PATH(j.id), '/dashboard/platform/jobs']}>Complete job</ActionButton> : null}
           {j.status === 'on_hold' ? <ActionButton op="releaseJobHold" vars={{ jobId: j.id, expectedVersion: j.version }} paths={[PATH(j.id)]}>Release hold</ActionButton> : null}
           {['booked', 'scheduled', 'on_hold'].includes(j.status) ? <ActionButton op="cancelJob" vars={{ jobId: j.id, expectedVersion: j.version }} choices={['customer_request', 'duplicate', 'no_access', 'out_of_area', 'scheduling', 'weather', 'other'].map(v => ({ value: v, label: label(v) }))} paths={[PATH(j.id)]}>Cancel job</ActionButton> : null}
         </div>

@@ -428,6 +428,28 @@ export async function setAttribution(db: Db, actor: Actor, args: { workLineId?: 
   return { replay: result.replay, ...result.value }
 }
 
+/** Sold work from the last `days` days with who has credit for it, for the people who set credit. Lines with nobody credited come first. */
+export async function salesCredit(db: Db, actor: Actor, args: { days?: number } = {}) {
+  await authorizeOperation(db, actor, 'attribution.list', ATTRIBUTE, args)
+  const days = Math.min(Math.max(Math.trunc(args.days ?? 60), 1), 400)
+  const lines = await db.workLine.findMany({
+    where: { status: { in: ['planned', 'completed'] }, createdAt: { gte: new Date(Date.now() - days * 86_400_000) } }, orderBy: { createdAt: 'desc' }, take: 300,
+    select: { id: true, description: true, amountMinor: true, status: true, createdAt: true, job: { select: { id: true, ref: true, customer: { select: { displayName: true } } } } },
+  })
+  const ids = lines.map(l => l.id)
+  const credits = await db.commissionAttribution.findMany({ where: { workLineId: { in: ids } }, orderBy: [{ role: 'asc' }, { createdAt: 'asc' }], select: { workLineId: true, role: true, sharePct: true, employee: { select: { id: true, displayName: true } } } })
+  const invoiceLines = await db.invoiceLine.findMany({ where: { workLineId: { in: ids } }, select: { id: true, workLineId: true } })
+  const paid = await db.earningLine.findMany({ where: { basisId: { in: invoiceLines.map(l => l.id) }, kind: { in: ['commission', 'spiff'] } }, select: { basisId: true } })
+  const paidLines = new Set(invoiceLines.filter(l => paid.some(p => p.basisId === l.id)).map(l => l.workLineId))
+  const out = lines.map(l => ({
+    id: l.id, description: l.description, amountMinor: l.amountMinor.toString(), status: l.status, soldAt: l.createdAt.toISOString(),
+    job: l.job ? { id: l.job.id, ref: l.job.ref, customer: l.job.customer?.displayName ?? '' } : null,
+    credits: credits.filter(c => c.workLineId === l.id).map(c => ({ role: c.role, sharePct: c.sharePct.toFixed(), employeeId: c.employee?.id ?? null, name: c.employee?.displayName ?? 'Unknown' })),
+    payWorkedOut: paidLines.has(l.id),
+  }))
+  return { days, lines: [...out.filter(l => !l.credits.length), ...out.filter(l => l.credits.length)] }
+}
+
 // ── Pay periods ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A pay period is whole workweeks (Monday to Sunday), after the one before it, with no gap. */

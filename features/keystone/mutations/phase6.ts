@@ -20,9 +20,12 @@ const bind = (module: string, fn: string) =>
 
 /* Timesheets, pay plans, credit splits and pay periods (Phase 6), built from PHASE6. Every mutation takes an idempotency key. */
 export const phase6TypeDefs = `
+  type Query {
+    salesCredit(days: Int): JSON
+  }
   type Mutation {
 ${Object.entries(PHASE6).map(([name, [, , args]]) => `    ${name}(${[...Object.entries(args).map(([k, t]) => `${k}: ${t}`), 'idempotencyKey: String!'].join(', ')}): JSON`).join('\n')}
   }
 `
 
-export const phase6Resolvers = { Mutation: Object.fromEntries(Object.entries(PHASE6).map(([name, [module, fn]]) => [name, bind(module, fn)])) }
+export const phase6Resolvers = { Query: { salesCredit: bind('labour', 'salesCredit') }, Mutation: Object.fromEntries(Object.entries(PHASE6).map(([name, [module, fn]]) => [name, bind(module, fn)])) }

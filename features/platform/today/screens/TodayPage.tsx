@@ -1,9 +1,11 @@
 import Link from 'next/link';
-import { q, companyTimeZone, localToday, requestTime } from '../../lib/server';
-import { quantity, when } from '../../lib/format';
+import { q, companyTimeZone, localToday, requestTime, viewer } from '../../lib/server';
+import { money, quantity, when } from '../../lib/format';
 import { ActionButton } from '../../components/ActionButton';
 import { Page, Row, Empty, Meta, Section, Stat, Status } from '../../components/ui';
 
+type Span = { invoicedMinor: string; invoices: number; collectedMinor: string; payments: number; refundedMinor: string; jobsCompleted: number };
+type Money = { today: Span; month: Span; owedMinor: string; owedInvoices: number; overdueMinor: string; overdueInvoices: number };
 type Window = { label: string; capacityHours: string; bookedHours: string; businessUnit: { id: string; name: string } | null };
 
 /** Scaled-integer sum of decimal strings (display only; no floats). */
@@ -45,6 +47,10 @@ export default async function TodayPage() {
       review: visitsCount(where: { needsReview: { equals: true } })
       onCall: onCallRotations(where: { startsAt: { lte: $now }, endsAt: { gt: $now } }, orderBy: [{ escalationOrder: asc }]) { escalationOrder employee { displayName } businessUnit { name } }
     }`, { date: today, since: new Date(since).toISOString(), now: new Date(nowMs).toISOString() });
+  const me = await viewer();
+  const cash = me.can('canManageAccounting') || me.can('canManageInvoices') || me.can('canCloseAr')
+    ? (await q<{ moneySummary: Money | null }>(`{ moneySummary }`).catch(() => ({ moneySummary: null }))).moneySummary
+    : null;
   const units = new Map<string, Window[]>();
   for (const w of d.arrivalWindows) units.set(w.businessUnit?.name ?? 'Other', [...(units.get(w.businessUnit?.name ?? 'Other') ?? []), w]);
   const booked = sum(d.arrivalWindows.map(w => w.bookedHours));
@@ -61,6 +67,19 @@ export default async function TodayPage() {
         <Stat name="AI answered / booked" value={`${d.aiCalls} / ${d.aiBooked}`} />
         <Stat name="New leads (late)" value={<Link className={d.lateLeads ? 'text-red-600 underline' : ''} href="/dashboard/platform/leads">{d.newLeads} ({d.lateLeads})</Link>} />
       </div>
+      {cash ? (
+        <Section title="Money">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            <Stat name="Invoiced today" value={<Link className="underline-offset-2 hover:underline" href="/dashboard/platform/invoices">{money(cash.today.invoicedMinor)}</Link>} />
+            <Stat name="Collected today" value={<Link className="underline-offset-2 hover:underline" href="/dashboard/platform/payments">{money(cash.today.collectedMinor)}</Link>} />
+            <Stat name="Invoiced this month" value={money(cash.month.invoicedMinor)} />
+            <Stat name="Collected this month" value={money(cash.month.collectedMinor)} />
+            <Stat name="Customers owe" value={<Link className="underline-offset-2 hover:underline" href="/dashboard/platform/invoices">{money(cash.owedMinor)}</Link>} />
+            <Stat name="Overdue" value={<span className={cash.overdueInvoices ? 'text-red-600' : ''}>{money(cash.overdueMinor)}</span>} />
+          </div>
+          <Meta>{cash.month.invoices} invoice{cash.month.invoices === 1 ? '' : 's'} and {cash.month.payments} payment{cash.month.payments === 1 ? '' : 's'} this month · {cash.month.jobsCompleted} job{cash.month.jobsCompleted === 1 ? '' : 's'} completed · refunds {money(cash.month.refundedMinor)} taken off collected · {cash.owedInvoices} open invoice{cash.owedInvoices === 1 ? '' : 's'}, {cash.overdueInvoices} past due</Meta>
+        </Section>
+      ) : null}
       <Section title="Capacity by department">
         {units.size ? [...units.entries()].map(([name, ws]) => {
           const b = sum(ws.map(w => w.bookedHours)); const c = sum(ws.map(w => w.capacityHours));

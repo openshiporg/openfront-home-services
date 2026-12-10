@@ -12,7 +12,7 @@ import type { UnitOfWork } from '../lib/unitOfWork'
 import { evaluateEligibility, type CrewMember, type EligibilityResult, type LicensingRules } from '../domain/eligibility'
 import { DISPATCH_FEATURES, DISPATCH_MODEL, driveMinutes, rankCandidates, type Candidate } from '../domain/dispatch'
 import { resolvePolicyFromDb } from '../domain/policy'
-import { assertCanStartWork } from './cancellation'
+import { assertCanStartWork, completeWorkLines } from './cancellation'
 
 /*
  * Dispatch (SM§4, I-D1..I-D4). Assignment is a CAS on visit.version plus a tech-day advisory lock per
@@ -338,6 +338,7 @@ async function rollJob(uow: UnitOfWork, actor: Actor, jobId: string, holdReason:
   const standing = statuses.filter(s => s !== 'cancelled' && s !== 'no_access')
   if (['scheduled', 'in_progress'].includes(job.status) && standing.length && standing.every(s => s === 'done')) {
     await casUpdate(uow, { model: 'Job', id: job.id, version: job.version, from: [job.status], to: 'work_complete', actor, eventType: 'job.work_complete' })
+    await completeWorkLines(uow, actor, job.id)
     return
   }
   if (job.status === 'scheduled' && statuses.some(s => ['working', 'paused', 'done'].includes(s))) {

@@ -16,10 +16,10 @@ All of this is built and runs on the live site:
 - **Invoices and payments:** invoices from sold work at frozen prices, card payment through Stripe (by staff or by the customer from the invoice's own link), cash and checks, refunds with approval, batches, financing records, AR close and the accounting export.
 - **Memberships and agreements:** plans, staff-run billing, renewal notices, service agreements, online cancel.
 - **Equipment, stock and compliance:** equipment and warranty registrations and claims, inventory, trucks, purchasing and receiving, permits, refrigerant log, liens.
-- **Labour and pay:** timesheets, pay plans, pay periods, commission and payroll export.
+- **Labour and pay:** timesheets, pay plans, credit for each sale (the seller is credited when the sale is recorded; payroll can change or split it), pay periods, commission and payroll export.
 - **Customer site:** services, online booking, visit status, invoice payment and membership pages.
 
-The main path: a call becomes a lead, the lead is booked into an arrival window, dispatch assigns a technician, the technician builds and sells an estimate on site and finishes the visit, the office posts the invoice, and the customer pays it by card.
+The main path: a call becomes a lead, the lead is booked into an arrival window, dispatch assigns a technician, the technician builds and sells an estimate on site and finishes the visit, the office posts the invoice, and the customer pays it by card. The job is then completed from its own page. Closing out: the day's payment batch is closed and matched to the deposit, the month's AR period is closed with a second person's approval, the accounting export downloads as CSV, and the pay period is calculated, approved and exported. Today shows the owner what was invoiced and collected today and this month, and what customers owe.
 
 ## Running it
 
@@ -38,6 +38,10 @@ Open `/dashboard`, create the first owner account, then load the company from th
 npm run verify                                         # typecheck, lint, unit and node tests
 HS_TEST_DATABASE_URL='postgresql://…?schema=vitest' npm test   # adds the database tests
 ```
+
+The database tests load the seed company in one transaction. Against a remote database add `HS_TX_TIMEOUT_MS=600000` and run one file at a time.
+
+`AGENTS.md` says where each part of the code lives and the rules that hold everywhere.
 
 ## License
 

@@ -281,7 +281,9 @@ export async function requestRefund(db: Db, actor: Actor, args: { paymentId: str
   let reference = String(args.reference ?? '').trim()
   // Under the approval threshold the refund is recorded now, so Stripe is asked now. Above it, Stripe is asked when the approved refund is recorded.
   let stripeRef: string | null = null
-  if (!reference || args.method === 'processor_refund') {
+  // This same request already went through (the browser repeats it when the answer was lost): the stored answer is returned below and Stripe is not asked again.
+  const answered = !!(await db.commandReceipt.findUnique({ where: { idempotencyKey: args.idempotencyKey }, select: { id: true } }).catch(() => null))
+  if (!answered && (!reference || args.method === 'processor_refund')) {
     const known = await unappliedOf(db as never, args.paymentId).catch(() => null)
     const limit = (await db.companySettings.findFirst({ select: { refundApprovalThresholdMinor: true } }))?.refundApprovalThresholdMinor ?? 50000n
     const direct = !!known && known.refunded + amount <= limit && amount <= known.amountMinor - known.refunded

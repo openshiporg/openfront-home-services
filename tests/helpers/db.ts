@@ -13,7 +13,8 @@ export function testPrisma(connectionLimit = 12) {
   // A limit in the URL (the shared scratch Postgres takes 100 connections in all) caps what a suite asks for.
   const cap = Number(url.searchParams.get('connection_limit') ?? '')
   url.searchParams.set('connection_limit', String(cap > 0 ? Math.min(cap, connectionLimit) : connectionLimit))
-  url.searchParams.set('pool_timeout', '30')
+  // A longer wait in the URL (a slow remote database) is kept.
+  if (!(Number(url.searchParams.get('pool_timeout') ?? '') > 30)) url.searchParams.set('pool_timeout', '30')
   return new PrismaClient({ datasourceUrl: url.toString(), log: [] })
 }
 

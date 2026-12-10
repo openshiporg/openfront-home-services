@@ -3,7 +3,7 @@ import { authorizeOperation } from '../lib/agentGate'
 import { actorUserId, type Actor } from '../lib/actor'
 import { auditCreate } from '../lib/cas'
 import { command } from '../lib/command'
-import { localDate } from '../lib/calendar'
+import { localDate, zonedInstant } from '../lib/calendar'
 import type { Db, Tx } from '../lib/db'
 import { Codes, DomainError } from '../lib/errors'
 import { nextReference } from '../lib/sequence'
@@ -141,3 +141,39 @@ export function toCsv(header: string[], rows: (string | number | bigint | null)[
   return `${[header.map(cell).join(','), ...rows.map(r => r.map(v => cell(v === null ? '' : String(v))).join(','))].join('\r\n')}\r\n`
 }
 export const centsToDollars = dollars
+
+/**
+ * The owner's numbers for today and the month so far, in the company's time zone: what was invoiced, what came in (less refunds
+ * paid out), and what customers still owe. Read from the same invoices, payments and refunds the screens show; nothing is stored.
+ */
+export async function moneySummary(db: Db, actor: Actor, args: object = {}) {
+  await authorizeOperation(db, actor, 'money.summary', ['canManageAccounting', 'canManageInvoices', 'canCloseAr'], args)
+  const tz = (await db.companySettings.findFirst({ select: { homeTimeZone: true } }))?.homeTimeZone || 'America/Chicago'
+  const today = localDate({ timeZone: tz }, new Date())
+  const live = ['posted', 'partially_paid', 'paid']
+  const span = async (from: string) => {
+    const gte = zonedInstant(tz, from, '00:00')
+    const [invoiced, received, refunded, jobs] = await Promise.all([
+      db.invoice.aggregate({ where: { postedAt: { gte }, status: { in: live } }, _sum: { totalMinor: true }, _count: true }),
+      db.payment.aggregate({ where: { receivedAt: { gte } }, _sum: { amountMinor: true }, _count: true }),
+      db.refund.aggregate({ where: { refundedAt: { gte } }, _sum: { amountMinor: true } }),
+      db.job.count({ where: { completedAt: { gte } } }),
+    ])
+    const refunds = refunded._sum.amountMinor ?? 0n
+    return {
+      from, invoicedMinor: (invoiced._sum.totalMinor ?? 0n).toString(), invoices: invoiced._count,
+      collectedMinor: ((received._sum.amountMinor ?? 0n) - refunds).toString(), payments: received._count, refundedMinor: refunds.toString(), jobsCompleted: jobs,
+    }
+  }
+  const owedWhere = { status: { in: ['posted', 'partially_paid'] }, balanceMinor: { gt: 0n } }
+  const [day, month, owed, overdue] = await Promise.all([
+    span(today), span(`${today.slice(0, 8)}01`),
+    db.invoice.aggregate({ where: owedWhere, _sum: { balanceMinor: true }, _count: true }),
+    db.invoice.aggregate({ where: { ...owedWhere, dueDate: { lt: new Date(`${today}T00:00:00Z`) } }, _sum: { balanceMinor: true }, _count: true }),
+  ])
+  return {
+    today: day, month,
+    owedMinor: (owed._sum.balanceMinor ?? 0n).toString(), owedInvoices: owed._count,
+    overdueMinor: (overdue._sum.balanceMinor ?? 0n).toString(), overdueInvoices: overdue._count,
+  }
+}

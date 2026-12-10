@@ -10,9 +10,10 @@ import { decideApprovalAs } from '../mutations/approvals'
 import { ROLES } from '../seed/company'
 import {
   addPayAdjustment, addSegment, adjustTimesheet, approvePayPeriod, approveTimesheet, assignPayPlan, calculatePayPeriod, createPayPlan, exportPayPeriod,
-  openPayPeriod, proposeTimesheet, publishPayPlanVersion, reopenPayPeriod, requestPayPeriodApproval, requestPayPlanPublish, setAttribution, submitTimesheet,
+  openPayPeriod, proposeTimesheet, publishPayPlanVersion, reopenPayPeriod, requestPayPeriodApproval, requestPayPlanPublish, salesCredit, setAttribution, submitTimesheet,
 } from './labour'
 import { createInvoiceDraft, postInvoice } from './invoices'
+import { moneySummary } from './accounting'
 import { recordInvoicePayment, requestRefund } from './payments'
 import { HOUSEHOLDS } from '../seed/operationsData'
 import config from '../index'
@@ -168,10 +169,11 @@ describe.skipIf(!hasTestDatabase)('Phase 6: labour and pay (database)', () => {
     expect(calls[0].amountMinor).toBe(2000n)
     const row = await prisma.refund.findFirstOrThrow({ where: { paymentId } })
     expect(row.reference).toBe('re_FAKE1')
-    // The same staff action again is a replay: Stripe is asked with the same key (it would return the same refund) and no second row is written.
+    // The same staff action again is a replay: the stored answer comes back and no second row is written.
     await requestRefund(prisma, owner, { paymentId, amountMinor: '2000', method: 'processor_refund', reason: 'Customer cancelled', reference: '', idempotencyKey: key }, fake)
     expect(await prisma.refund.count({ where: { paymentId } })).toBe(1)
-    if (calls.length > 1) expect(calls[1].idempotencyKey).toBe(calls[0].idempotencyKey)
+    // Stripe is not asked a second time for a request that already went through.
+    expect(calls).toHaveLength(1)
 
     // Stripe says unknown or refuses: nothing is recorded.
     for (const outcome of ['unknown', 'failed'] as const) {
@@ -205,6 +207,21 @@ describe.skipIf(!hasTestDatabase)('Phase 6: labour and pay (database)', () => {
     // Behind the command, the database itself refuses a split that does not add up when the transaction commits.
     await expect(prisma.commissionAttribution.create({ data: { workLineId: wl.id, role: 'sold_by', employeeId: sellerEmp, sharePct: '10' } as never })).rejects.toThrow(/add up to 100/)
     await expect(prisma.commissionAttribution.deleteMany({ where: { workLineId: wl.id, employeeId: techEmp } })).rejects.toThrow(/add up to 100/)
+  })
+
+  it('the credit list shows each sold line with who has credit, uncredited lines first; only pay roles read it', { timeout: 60_000 }, async () => {
+    const { wl, invoice } = await sale('2026-10-07', 40_000n)
+    const bare = await prisma.workLine.create({ data: { jobId: wl.jobId, source: 'manual', description: 'Uncredited extra', quantity: '1', uom: 'job', unitPriceMinor: 5_000n, amountMinor: 5_000n, taxCategory: 'labor', trade: 'general', cancellationClass: 'requested_repair', status: 'planned' } as never })
+    const list = await salesCredit(prisma, payroll, { days: 30 })
+    expect(list.lines[0].credits).toEqual([])
+    expect(list.lines.find(l => l.id === bare.id)).toMatchObject({ credits: [], payWorkedOut: false })
+    expect(list.lines.find(l => l.id === wl.id)).toMatchObject({ amountMinor: '40000', payWorkedOut: false, credits: [{ role: 'sold_by', sharePct: '100', employeeId: sellerEmp }] })
+    expect(await reason(salesCredit(prisma, tech, {}))).toBe('NOT_AUTHORIZED')
+    // The owner's numbers count the posted invoice as owed; a technician is refused.
+    const money = await moneySummary(prisma, owner)
+    expect(BigInt(money.owedMinor)).toBeGreaterThanOrEqual(invoice.balanceMinor)
+    expect(money.owedInvoices).toBeGreaterThanOrEqual(1)
+    expect(await reason(moneySummary(prisma, tech))).toBe('NOT_AUTHORIZED')
   })
 
   // ── Gate 1: deterministic recalculation ───────────────────────────────────────────────────────────────────────────

@@ -348,6 +348,13 @@ export async function cancellationHoldsFor(db: Tx | Db, jobId: string, now: Date
     .filter(n => n.lineIds.length > 0)
 }
 
+/** The job's work is finished: its planned lines become completed, except lines a buyer can still cancel (those wait for their window). */
+export async function completeWorkLines(uow: UnitOfWork, actor: Actor, jobId: string) {
+  const held = new Set((await cancellationHoldsFor(uow.tx, jobId, uow.now)).flatMap(h => h.lineIds))
+  const lines = await uow.tx.workLine.findMany({ where: { jobId, status: 'planned' }, select: { id: true, version: true } })
+  for (const w of lines) if (!held.has(w.id)) await casUpdate(uow, { model: 'WorkLine', id: w.id, version: w.version, from: ['planned'], to: 'completed', actor, eventType: 'work_line.completed' })
+}
+
 /**
  * A visit may start work only if it has uncovered work to do. When every planned line on the job is
  * held by an open notice, starting would start the buyer's cancellable work, so it is refused until the

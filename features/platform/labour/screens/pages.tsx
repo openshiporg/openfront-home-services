@@ -206,6 +206,7 @@ export async function PayPeriodsPage() {
           ]} />
         </Section>
       ) : null}
+      {me.can('canRunPayroll') || me.can('canManagePayPlans') ? <SalesCredit /> : null}
       {d.payPeriods.length === 0 ? <Section title="Periods"><Empty>No pay periods yet.</Empty></Section> : d.payPeriods.map(p => {
         const paths = ['/dashboard/platform/pay-periods'];
         const sum = p.summary;
@@ -241,6 +242,49 @@ export async function PayPeriodsPage() {
         );
       })}
     </Page>
+  );
+}
+
+type CreditLine = { id: string; description: string; amountMinor: string; status: string; soldAt: string; job: { id: string; ref: string; customer: string } | null; credits: { role: string; sharePct: string; employeeId: string | null; name: string }[]; payWorkedOut: boolean };
+const CREDIT_ROLES = [{ value: 'sold_by', label: 'Sold by' }, { value: 'performed_by', label: 'Did the work' }, { value: 'lead_generated_by', label: 'Found the lead' }];
+const roleText = (r: string) => CREDIT_ROLES.find(c => c.value === r)?.label ?? label(r);
+
+/** Who gets credit for each sold line. The seller is credited when the sale is recorded; payroll changes or splits it here before pay is worked out. */
+async function SalesCredit() {
+  const [d, tz] = await Promise.all([
+    q<{ salesCredit: { days: number; lines: CreditLine[] } | null; employees: { id: string; displayName: string }[] }>(`{ salesCredit(days: 60) employees(where: { status: { equals: "active" } }, orderBy: [{ displayName: asc }], take: 300) { id displayName } }`).catch(() => ({ salesCredit: null, employees: [] })),
+    companyTimeZone(),
+  ]);
+  if (!d.salesCredit) return null;
+  const people = [{ value: '', label: 'Nobody' }, ...d.employees.map(e => ({ value: e.id, label: e.displayName }))];
+  const missing = d.salesCredit.lines.filter(l => !l.credits.length);
+  const credited = d.salesCredit.lines.filter(l => l.credits.length);
+  const row = (l: CreditLine) => (
+    <Row key={l.id}>
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3"><span className="min-w-0 break-words font-medium">{l.description}</span><span className="ml-auto shrink-0 font-mono text-sm tabular-nums">{money(l.amountMinor)}</span></div>
+        <Meta>{l.job ? `${l.job.ref}${l.job.customer ? ` · ${l.job.customer}` : ''} · ` : ''}sold {when(l.soldAt, tz)}</Meta>
+        <Meta>{l.credits.length ? l.credits.map(c => `${roleText(c.role)}: ${c.name} ${c.sharePct}%`).join(' · ') : 'Nobody has credit for this sale yet.'}</Meta>
+        {l.payWorkedOut ? <Meta>Pay has been worked out on this sale. Use a pay adjustment to change it.</Meta> : (
+          <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">{l.credits.length ? 'Change credit' : 'Give credit'}</summary>
+            <CommandForm op="setAttribution" submit="Save credit" fixed={{ workLineId: l.id }} paths={['/dashboard/platform/pay-periods']} rows={{ shares: { count: 2, fields: ['employeeId', 'sharePct'], requires: 'employeeId' } }} fields={[
+              { name: 'role', label: 'Credit for', kind: 'select', required: true, options: CREDIT_ROLES, defaultValue: 'sold_by', width: 'sm' },
+              { name: 'shares.0.employeeId', label: 'Person', kind: 'select', required: true, options: people.slice(1), defaultValue: l.credits.find(c => c.role === 'sold_by')?.employeeId ?? undefined, width: 'md' },
+              { name: 'shares.0.sharePct', label: 'Share (%)', required: true, defaultValue: '100', width: 'sm' },
+              { name: 'shares.1.employeeId', label: 'Split with (optional)', kind: 'select', options: people, defaultValue: '', width: 'md' },
+              { name: 'shares.1.sharePct', label: 'Their share (%)', width: 'sm' },
+            ]} />
+          </details>
+        )}
+      </div>
+    </Row>
+  );
+  return (
+    <Section title={`Credit for sales · last ${d.salesCredit.days} days`}>
+      <Meta>Commission follows credit. The person who records a sale gets it; change or split it here before the pay period is calculated. Shares for one kind of credit add up to 100.</Meta>
+      {missing.length ? missing.map(row) : <Empty>Every sale in the last {d.salesCredit.days} days has someone credited.</Empty>}
+      {credited.length ? <details className="text-sm"><summary className="cursor-pointer py-2 text-muted-foreground">Credited sales · {credited.length}</summary>{credited.map(row)}</details> : null}
+    </Section>
   );
 }
 
