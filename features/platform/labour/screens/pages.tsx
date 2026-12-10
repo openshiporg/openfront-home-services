@@ -263,9 +263,9 @@ async function SalesCredit() {
     <Row key={l.id}>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3"><span className="min-w-0 break-words font-medium">{l.description}</span><span className="ml-auto shrink-0 font-mono text-sm tabular-nums">{money(l.amountMinor)}</span></div>
-        <Meta>{l.job ? `${l.job.ref}${l.job.customer ? ` · ${l.job.customer}` : ''} · ` : ''}sold {when(l.soldAt, tz)}</Meta>
-        <Meta>{l.credits.length ? l.credits.map(c => `${roleText(c.role)}: ${c.name} ${c.sharePct}%`).join(' · ') : 'Nobody has credit for this sale yet.'}</Meta>
-        {l.payWorkedOut ? <Meta>Pay has been worked out on this sale. Use a pay adjustment to change it.</Meta> : (
+        <div><Meta>{l.job ? `${l.job.ref}${l.job.customer ? ` · ${l.job.customer}` : ''} · ` : ''}sold {when(l.soldAt, tz)}</Meta></div>
+        <div><Meta>{l.credits.length ? l.credits.map(c => `${roleText(c.role)}: ${c.name} ${c.sharePct}%`).join(' · ') : 'Nobody has credit for this sale yet.'}</Meta></div>
+        {l.payWorkedOut ? <div><Meta>Pay has been worked out on this sale. Use a pay adjustment to change it.</Meta></div> : (
           <details className="text-sm"><summary className="cursor-pointer text-muted-foreground">{l.credits.length ? 'Change credit' : 'Give credit'}</summary>
             <CommandForm op="setAttribution" submit="Save credit" fixed={{ workLineId: l.id }} paths={['/dashboard/platform/pay-periods']} rows={{ shares: { count: 2, fields: ['employeeId', 'sharePct'], requires: 'employeeId' } }} fields={[
               { name: 'role', label: 'Credit for', kind: 'select', required: true, options: CREDIT_ROLES, defaultValue: 'sold_by', width: 'sm' },
