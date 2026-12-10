@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { getBaseUrl } from '@/features/dashboard/lib/getBaseUrl';
 import { q, companyTimeZone, viewer } from '../../lib/server';
 import { label, money, when, dateText, eventText } from '../../lib/format';
 import { Page, Row, Empty, Meta, Section, Status, Stat } from '../../components/ui';
@@ -8,7 +9,7 @@ import { CardButton } from '../../components/CardButton';
 import { CreditMemoForm, PaymentForm, RefundRequestForm } from '../components/BillingForms';
 
 type Inv = {
-  id: string; ref: string; status: string; version: number; payerKind: string; propertyClass: string; contractTaxMode: string; invoiceDate: string | null; dueDate: string | null; collectionsStatus: string; poNumber: string; progressReason: string;
+  id: string; ref: string; publicCode: string; status: string; version: number; payerKind: string; propertyClass: string; contractTaxMode: string; invoiceDate: string | null; dueDate: string | null; collectionsStatus: string; poNumber: string; progressReason: string;
   subtotalMinor: string; discountMinor: string; taxMinor: string; totalMinor: string; balanceMinor: string;
   customer: { id: string; displayName: string } | null; payer: { name: string } | null; job: { id: string; ref: string } | null;
   lines: { id: string; description: string; quantity: string; amountMinor: string; taxMinor: string; taxable: boolean; taxCategory: string }[];
@@ -24,7 +25,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
     q<{ invoice: Inv | null; auditEvents: { eventType: string; at: string; actorUser: { name: string } | null }[] }>(`
       query I($id: ID!, $entity: String!) {
         invoice(where: { id: $id }) {
-          id ref status version payerKind propertyClass contractTaxMode invoiceDate dueDate collectionsStatus poNumber progressReason subtotalMinor discountMinor taxMinor totalMinor balanceMinor
+          id ref publicCode status version payerKind propertyClass contractTaxMode invoiceDate dueDate collectionsStatus poNumber progressReason subtotalMinor discountMinor taxMinor totalMinor balanceMinor
           customer { id displayName } payer { name } job { id ref }
           lines(orderBy: [{ sortOrder: asc }]) { id description quantity amountMinor taxMinor taxable taxCategory }
           allocations(orderBy: [{ createdAt: asc }]) { id kind amountMinor createdAt payment { id ref method amountMinor reference feeMinor refunds { ref amountMinor } } }
@@ -40,6 +41,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const bills = me.can('canManageInvoices') || me.can('canPostInvoices');
   const takes = me.can('canManagePayments') || me.can('canTakePayments');
   const live = ['posted', 'partially_paid'].includes(i.status);
+  const payLink = i.publicCode && !['draft', 'discarded'].includes(i.status) ? `${await getBaseUrl()}/pay/${i.publicCode}` : '';
   // Payment allocations are office rows; counter staff and technicians cannot read them.
   const seesLedger = ['canManageInvoices', 'canPostInvoices', 'canManagePayments', 'canIssueRefunds', 'canApproveWriteOff', 'canApproveCredits', 'canApproveRefunds', 'canManageAccounting', 'canCloseAr', 'canApproveArClose'].some(p => me.can(p));
   const applied = i.allocations.filter(a => a.kind === 'apply' && a.payment);
@@ -62,6 +64,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
           {label(i.propertyClass).toLowerCase()} property · {label(i.contractTaxMode).toLowerCase()} contract{i.poNumber ? ` · PO ${i.poNumber}` : ''}{i.progressReason ? ` · progress billing: ${i.progressReason}` : ''}
           {i.collectionsStatus !== 'current' ? ` · collections: ${label(i.collectionsStatus).toLowerCase()}` : ''}
         </p>
+        {payLink ? <p className="break-all text-xs text-muted-foreground">Customer&apos;s link to see{live ? ' and pay' : ''} this invoice (code {i.publicCode}): <a className="underline" href={payLink}>{payLink}</a></p> : null}
         <div className="flex flex-wrap gap-2 pt-2">
           {i.status === 'draft' && bills ? <>
             <ActionButton op="postInvoice" vars={{ invoiceId: i.id, expectedVersion: i.version }} paths={paths}>Post invoice</ActionButton>

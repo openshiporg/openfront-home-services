@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { JobBilling } from '../../billing/components/JobBilling';
 import { JobSales } from '../../estimates/components/JobSales';
 import { q, companyTimeZone } from '../../lib/server';
 import { label, when, windowText } from '../../lib/format';
@@ -65,6 +66,7 @@ export default async function FieldVisitPage({ params }: { params: Promise<{ id:
         </Section>
       ) : null}
       {v.job ? <JobSales jobId={v.job.id} jobTitle={`${v.job.jobType?.name ?? 'Estimate'}${v.job.customer ? ` · ${v.job.customer.displayName}` : ''}`} path={path} tz={tz} /> : null}
+      {v.job ? <JobBilling jobId={v.job.id} path={path} /> : null}
       <Section title="Timeline">
         {v.statusEvents.length ? <ol className="space-y-0.5 text-xs text-muted-foreground">{v.statusEvents.map((e, i) => <li key={i}>{when(e.occurredAt, tz, 'time')} · {label(e.toStatus)}{e.kind !== 'transition' ? ` (${label(e.kind).toLowerCase()})` : ''}</li>)}</ol> : <Empty>Nothing yet.</Empty>}
       </Section>

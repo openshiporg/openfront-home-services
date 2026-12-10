@@ -44,18 +44,23 @@ function useKeyed(op: string) {
  * hold it while you confirm details, then book. Capacity, service area, consent and duplicate requests
  * are all checked on the server; this screen only collects the answers.
  */
-export function BookingWizard({ jobTypes, today, timeZone }: { jobTypes: JobTypeOption[]; today: string; timeZone: string }) {
+export function BookingWizard({ jobTypes, today, timeZone, lead }: {
+  jobTypes: JobTypeOption[]; today: string; timeZone: string;
+  /** The open lead this booking answers: its name, phone and problem start the form, and booking marks it booked. */
+  lead?: { id: string; name: string; phone: string; email: string; summary: string; jobTypeId: string };
+}) {
+  const [leadFirst, ...leadRest] = (lead?.name ?? '').trim().split(/\s+/);
   const [busy, setBusy] = React.useState('');
   const [error, setError] = React.useState('');
-  const [query, setQuery] = React.useState({ phone: '', name: '', postalCode: '' });
+  const [query, setQuery] = React.useState({ phone: lead?.phone ?? '', name: '', postalCode: '' });
   const [matches, setMatches] = React.useState<Match[] | null>(null);
   const [picked, setPicked] = React.useState<{ customerId: string; locationId: string; name: string; postalCode: string; address: string } | null>(null);
-  const [draft, setDraft] = React.useState({ firstName: '', lastName: '', phone: '', email: '', address1: '', city: 'Austin', postalCode: '', smsConsent: false });
+  const [draft, setDraft] = React.useState({ firstName: leadFirst ?? '', lastName: leadRest.join(' '), phone: lead?.phone ?? '', email: lead?.email ?? '', address1: '', city: 'Austin', postalCode: '', smsConsent: false });
   const [newCustomer, setNewCustomer] = React.useState(false);
-  const [problem, setProblem] = React.useState('');
+  const [problem, setProblem] = React.useState(lead?.summary ?? '');
   const [typeMatches, setTypeMatches] = React.useState<TypeMatch[] | null>(null);
   const [emergency, setEmergency] = React.useState<{ script: string; page: boolean } | null>(null);
-  const [jobTypeId, setJobTypeId] = React.useState('');
+  const [jobTypeId, setJobTypeId] = React.useState(lead?.jobTypeId ?? '');
   const [from, setFrom] = React.useState(today);
   const [windows, setWindows] = React.useState<{ inArea: boolean; windows: Window[] } | null>(null);
   const [hold, setHold] = React.useState<Hold | null>(null);
@@ -96,7 +101,8 @@ export function BookingWizard({ jobTypes, today, timeZone }: { jobTypes: JobType
     const vars: Record<string, unknown> = picked
       ? { holdId: hold.holdId, jobTypeId, customerId: picked.customerId, locationId: picked.locationId, summary: problem, source: 'csr' }
       : { holdId: hold.holdId, jobTypeId, customer: { firstName: draft.firstName, lastName: draft.lastName, phone: draft.phone, email: draft.email || undefined }, location: { address1: draft.address1, city: draft.city, state: 'TX', postalCode: draft.postalCode }, smsConsent: draft.smsConsent, summary: problem, source: 'csr' };
-    return run<Booked>('book', () => runCommand('bookJob', vars, bookKey(vars), ['/dashboard/platform/dispatch', '/dashboard/platform/jobs']), d => setBooked(d));
+    if (lead) vars.leadId = lead.id;
+    return run<Booked>('book', () => runCommand('bookJob', vars, bookKey(vars), ['/dashboard/platform/dispatch', '/dashboard/platform/jobs', '/dashboard/platform/leads']), d => setBooked(d));
   };
 
   if (booked) {

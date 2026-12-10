@@ -8,9 +8,18 @@ Built on Next.js and KeystoneJS 6 with PostgreSQL.
 
 ## Status
 
-Phase 0 (the platform spine) is in place: company setup for a Texas plumbing and HVAC company, roles and permissions, maker-checker approvals, a hash-chained audit log, leases with fencing tokens, business calendars, and jurisdiction policy packs (FTC Cooling-Off Rule, Texas home solicitation, calling hours, call recording, sales tax, licensing, liens and wage-hour) that resolve by place and date and fail closed.
+All of this is built and runs on the live site:
 
-Phase 1 (calls, booking and dispatch) is in place: customers with contacts, consent and sealed gate codes; leads from every channel; arrival-window capacity that never overbooks; office and online booking; an AI receptionist that answers recorded calls, books windows, hands off to a person or pages on-call through MCP tools with scoped grants; a dispatch board with eligibility checks and ranked recommendations; and a field view for technicians. Price books, estimates and the Cooling-Off cancellation flow come next.
+- **Platform:** company setup for a Texas plumbing and HVAC company, roles and permissions, maker-checker approvals, a hash-chained audit log, business calendars, and jurisdiction policy packs (FTC Cooling-Off Rule, Texas home solicitation, calling hours, call recording, sales tax, licensing, liens and wage-hour) that resolve by place and date and fail closed.
+- **Calls, booking and dispatch:** customers with contacts, consent and sealed gate codes; leads from every channel, booked straight from the lead; arrival-window capacity that never overbooks; office and online booking; an AI receptionist over MCP tools; a dispatch board with eligibility checks and ranked recommendations; the technician's field view.
+- **Price book and estimates:** versioned flat-rate price books, good/better/best estimates, sale with signature, change orders, and the right-to-cancel notices.
+- **Invoices and payments:** invoices from sold work at frozen prices, card payment through Stripe (by staff or by the customer from the invoice's own link), cash and checks, refunds with approval, batches, financing records, AR close and the accounting export.
+- **Memberships and agreements:** plans, staff-run billing, renewal notices, service agreements, online cancel.
+- **Equipment, stock and compliance:** equipment and warranty registrations and claims, inventory, trucks, purchasing and receiving, permits, refrigerant log, liens.
+- **Labour and pay:** timesheets, pay plans, pay periods, commission and payroll export.
+- **Customer site:** services, online booking, visit status, invoice payment and membership pages.
+
+The main path: a call becomes a lead, the lead is booked into an arrival window, dispatch assigns a technician, the technician builds and sells an estimate on site and finishes the visit, the office posts the invoice, and the customer pays it by card.
 
 ## Running it
 

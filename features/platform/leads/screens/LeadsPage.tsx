@@ -82,7 +82,7 @@ export default async function LeadsPage({ searchParams }: { searchParams?: Promi
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {l.status === 'new' && l.respondDueAt ? <span className={`text-xs ${late ? 'font-medium text-red-600' : 'text-muted-foreground'}`}>{late ? 'Overdue since' : 'Respond by'} {when(l.respondDueAt, tz, 'time')}</span> : null}
                 {l.status === 'new' ? <ActionButton op="markLeadContacted" vars={{ leadId: l.id, expectedVersion: l.version }} paths={PATHS}>Contacted</ActionButton> : null}
-                {OPEN.includes(l.status) ? <Link className="text-xs underline" href="/dashboard/platform/book">Book</Link> : null}
+                {OPEN.includes(l.status) ? <Link className="text-xs underline" href={`/dashboard/platform/book?lead=${l.id}`}>Book</Link> : null}
                 {OPEN.includes(l.status) ? <ActionButton op="loseLead" vars={{ leadId: l.id, expectedVersion: l.version }} choices={['price', 'timing', 'out_of_area', 'no_answer', 'competitor', 'not_serviceable', 'duplicate', 'other'].map(v => ({ value: v, label: label(v) }))} paths={PATHS}>Lost</ActionButton> : null}
                 {OPEN.includes(l.status) ? <ActionButton op="markLeadSpam" vars={{ leadId: l.id, expectedVersion: l.version }} confirm="Mark this lead as spam?" paths={PATHS}>Spam</ActionButton> : null}
               </div>
