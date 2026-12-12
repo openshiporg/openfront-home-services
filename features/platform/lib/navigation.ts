@@ -79,13 +79,14 @@ export const platformNavItems: PlatformNavItem[] = [
   { title: 'Approvals', href: '/platform/approvals', color: 'slate', description: 'Maker-checker requests waiting for a second person.', icon: ClipboardCheck, group: 'admin' },
   { title: 'Tasks', href: '/platform/tasks', color: 'slate', description: 'Work queues: follow-ups, overdue registrations, exceptions.', icon: ClipboardList, group: 'admin' },
   { title: 'Audit log', href: '/platform/audit', color: 'slate', description: 'Hash-chained audit events and chain verification.', icon: BookOpenCheck, group: 'admin', requires: 'canReadAudit' },
+  { title: 'Store Settings', href: '/platform/store', color: 'slate', description: 'The company logo and its colour on the customer site.', icon: Settings, group: 'admin' },
   { title: 'Settings', href: '/platform/settings', color: 'slate', description: 'Company, licences, branches, business units, calendars and approval policies.', icon: Settings, group: 'admin' },
 ]
 
 /** Routes that exist in this build. Others stay out of the menu until their phase ships. */
 export const SHIPPED_ROUTES = new Set<string>([
   // Phase 0: the spine
-  '/platform/approvals', '/platform/tasks', '/platform/audit', '/platform/settings', '/platform/policies',
+  '/platform/approvals', '/platform/tasks', '/platform/audit', '/platform/settings', '/platform/store', '/platform/policies',
   // Phase 1: CRM, booking, dispatch, field
   '/platform/today', '/platform/leads', '/platform/calls', '/platform/book', '/platform/dispatch', '/platform/jobs',
   '/platform/customers', '/platform/team', '/field/today',

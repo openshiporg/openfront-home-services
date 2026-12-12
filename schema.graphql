@@ -1322,6 +1322,8 @@ type CompanySettings {
   arPeriodCloseDay: Int
   features: JSON
   onboardingStatus: String
+  logoIcon: String
+  logoColor: String
   version: Int
   createdAt: DateTime
   updatedAt: DateTime
@@ -1353,6 +1355,8 @@ input CompanySettingsWhereInput {
   poApprovalThresholdMinor: BigIntFilter
   arPeriodCloseDay: IntFilter
   onboardingStatus: StringFilter
+  logoIcon: StringFilter
+  logoColor: StringFilter
   version: IntFilter
   createdAt: DateTimeFilter
   updatedAt: DateTimeFilter
@@ -1396,6 +1400,8 @@ input CompanySettingsOrderByInput {
   poApprovalThresholdMinor: OrderDirection
   arPeriodCloseDay: OrderDirection
   onboardingStatus: OrderDirection
+  logoIcon: OrderDirection
+  logoColor: OrderDirection
   version: OrderDirection
   createdAt: OrderDirection
   updatedAt: OrderDirection
@@ -1417,6 +1423,8 @@ input CompanySettingsUpdateInput {
   arPeriodCloseDay: Int
   features: JSON
   onboardingStatus: String
+  logoIcon: String
+  logoColor: String
   version: Int
   createdAt: DateTime
   updatedAt: DateTime
@@ -1443,6 +1451,8 @@ input CompanySettingsCreateInput {
   arPeriodCloseDay: Int
   features: JSON
   onboardingStatus: String
+  logoIcon: String
+  logoColor: String
   version: Int
   createdAt: DateTime
   updatedAt: DateTime

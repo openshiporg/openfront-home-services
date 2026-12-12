@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ChevronDown, Phone } from 'lucide-react'
 import { getCompany, hasOnCall, TRADE_COPY, TRADES, type Company } from '../lib/data'
 import { MobileMenu } from './MobileMenu'
+import { StoreLogoMark } from './StoreLogoMark'
 
 export const ORANGE = '#e8641c'
 export const INK = '#1f2326'
@@ -33,7 +34,7 @@ export function Wordmark({ name, className = '' }: { name: string; className?: s
 export function Logo({ name, dark = false }: { name: string; dark?: boolean }) {
   return (
     <Link href="/" aria-label={`${name} home`} className={`flex items-center gap-2.5 ${dark ? 'text-white' : 'text-[#1f2326]'}`}>
-      <Mark size={32} />
+      <StoreLogoMark size={32} />
       <Wordmark name={name} className="text-[21px] leading-none sm:text-[23px]" />
     </Link>
   )

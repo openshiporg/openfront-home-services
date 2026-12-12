@@ -6,6 +6,7 @@ import { parsePolicyRules } from '../domain/policySchemas'
 import type { Actor } from '../lib/actor'
 import type { UnitOfWork } from '../lib/unitOfWork'
 import { APPROVAL_POLICIES, BRANCH, BRAND, BUSINESS_UNITS, COMPANY, COMPANY_CLOSED_HOLIDAYS, LICENSES, ROLES, SERVICE_AREAS, STAFF } from './company'
+import { DEFAULT_STORE_LOGO_COLOR, DEFAULT_STORE_LOGO_ICON } from '../../platform/store-settings/lib/store-logo'
 import { POLICY_PACKS, versionsOf } from './policyPacks'
 
 /**
@@ -26,7 +27,7 @@ export async function seedCompanyPlatform(uow: UnitOfWork, actor: Actor) {
   const created: Record<string, number> = { company: 0, roles: 0, staff: 0, licenses: 0, brands: 0, branches: 0, businessUnits: 0, serviceAreas: 0, calendars: 0, calendarExceptions: 0, approvalPolicies: 0, policyPacks: 0, policyVersions: 0, policyBindings: 0 }
 
   if (!(await tx.companySettings.findUnique({ where: { singletonKey: 'company' } }))) {
-    const row = await tx.companySettings.create({ data: { id: 1, ...COMPANY, singletonKey: 'company', onboardingStatus: 'in_progress' } })
+    const row = await tx.companySettings.create({ data: { id: 1, logoIcon: DEFAULT_STORE_LOGO_ICON, logoColor: DEFAULT_STORE_LOGO_COLOR, ...COMPANY, singletonKey: 'company', onboardingStatus: 'in_progress' } })
     auditCreate(uow, actor, 'CompanySettings', String(row.id), 'company.created', COMPANY, { metadata: { seed: true } })
     created.company = 1
   }

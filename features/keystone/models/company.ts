@@ -4,6 +4,7 @@ import { permissions } from '../access'
 import { bps, ccy, choice, geo, minor, systemText, versionField } from './domainFields'
 import { managed } from './listAccess'
 import { trackingFields } from './trackingFields'
+import { storeLogoFields } from './storeLogoFields'
 
 /* Company & access (SCHEMA §1). One company per database (G1): there is no companyId column. */
 
@@ -46,6 +47,7 @@ export const CompanySettings = list({
       defaultValue: 'not_started',
       validation: { isRequired: true },
     }),
+    ...storeLogoFields,
     version: versionField(),
     ...trackingFields,
   },
