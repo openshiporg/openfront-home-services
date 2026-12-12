@@ -17,10 +17,20 @@ import { throwKeystonePrismaErrors } from "./lib/keystonePrismaErrors";
 const withPoolLimit = (url: string, limit: number) => (/^postgres(ql)?:/.test(url) && !/[?&]connection_limit=/.test(url) ? `${url}${url.includes("?") ? "&" : "?"}connection_limit=${limit}` : url);
 const databaseURL = withPoolLimit(process.env.DATABASE_URL || "file:./keystone.db", 10);
 
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required`);
+  return value;
+}
+
+const sessionSecret = requiredEnv("SESSION_SECRET");
+if (sessionSecret.length < 32) {
+  throw new Error("SESSION_SECRET must be at least 32 characters long");
+}
+
 const sessionConfig = {
   maxAge: 60 * 60 * 24 * 360, // How long they stay signed in?
-  secret:
-    process.env.SESSION_SECRET || "this secret should only be used in testing",
+  secret: sessionSecret,
 };
 
 const {

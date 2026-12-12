@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
+import { originFromHeaders } from '@/features/keystone/mcp-oauth/core';
 import { keystoneContext } from '@/features/keystone/context';
 import { renewalsComing } from '@/features/keystone/services/agreements';
 import { viewer } from '../../lib/server';
@@ -12,9 +13,7 @@ import { CopyMessage } from '../components/MembershipForms';
 export default async function RenewalsPage() {
   const me = await viewer();
   if (!me.can('canSellMemberships') && !me.can('canManageMemberships')) notFound();
-  const h = await headers();
-  const host = h.get('x-forwarded-host') ?? h.get('host') ?? '';
-  const baseUrl = host ? `${h.get('x-forwarded-proto') ?? 'https'}://${host}` : '';
+  const baseUrl = originFromHeaders(await headers()) ?? '';
   const rows = await renewalsComing(keystoneContext.prisma as never, { withinDays: 60, baseUrl });
   const paths = ['/dashboard/platform/renewals'];
   return (
