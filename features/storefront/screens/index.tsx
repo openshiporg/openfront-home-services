@@ -329,7 +329,10 @@ const VISIT_TEXT: Record<string, { head: string; body: string }> = {
   paused: { head: 'Paused', body: 'The work is paused. The office will tell you what happens next.' },
   done: { head: 'Visit finished', body: 'Thank you. Your invoice link is on the paperwork your technician sent.' },
   cancelled: { head: 'Cancelled', body: 'This visit was cancelled. Book another one any time.' },
-  no_access: { head: 'We could not get in', body: 'Nobody was home when we arrived. Call us and we will set a new window.' },
+  review: { head: 'Check with the office', body: 'Please call with your code to confirm the visit details.' },
+  on_hold: { head: 'On hold', body: 'Call the office to check the next steps before planning for a visit.' },
+  awaiting_inspection: { head: 'Awaiting inspection', body: 'Call the office if you need to check inspection arrangements.' },
+  no_access: { head: 'We could not get in', body: 'Call the office to arrange access and a new window.' },
 }
 
 export async function VisitScreen({ code, booked }: { code: string; booked: boolean }) {
@@ -339,15 +342,39 @@ export async function VisitScreen({ code, booked }: { code: string; booked: bool
     db().job.findUnique({
       where: { publicCode: code },
       select: {
-        publicCode: true, status: true, summary: true, jobType: { select: { name: true } }, customer: { select: { displayName: true } }, location: { select: { address1: true, address2: true, city: true, state: true, postalCode: true } },
-        visits: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, etaMinutes: true, window: { select: { date: true, label: true, startsAt: true, endsAt: true } }, assignments: { where: { active: true }, take: 3, select: { role: true, employee: { select: { displayName: true, firstName: true, lastName: true, user: { select: { title: true } } } } } } } },
+        publicCode: true, status: true, jobType: { select: { name: true } }, customer: { select: { displayName: true } }, location: { select: { address1: true, address2: true, city: true, state: true, postalCode: true } },
+        visits: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 9, select: { status: true, etaMinutes: true, window: { select: { date: true, label: true, startsAt: true, endsAt: true } }, assignments: { where: { active: true }, take: 3, select: { role: true, employee: { select: { displayName: true, firstName: true, lastName: true, user: { select: { title: true } } } } } } } },
       },
     }),
   ])
   if (!job) notFound()
-  const visit = job.visits[0]
-  const cancelled = job.status === 'cancelled' || visit?.status === 'cancelled'
-  const state = cancelled ? VISIT_TEXT.cancelled : ['completed', 'closed', 'work_complete'].includes(job.status) ? VISIT_TEXT.done : VISIT_TEXT[visit?.status ?? 'unassigned'] ?? VISIT_TEXT.unassigned
+  // A saved confirmation URL is only a presentation preference. Never
+  // let it override a hold, closed job, missing window or newer field work.
+  const now = Date.now()
+  const waiting = ['unassigned', 'scheduled', 'dispatched']
+  const working = ['en_route', 'on_site', 'working', 'paused']
+  const terminal = ['done', 'no_access', 'cancelled']
+  const visits: any[] = job.visits
+  const current = visits.filter(v => working.includes(v.status))
+  const upcoming = visits.filter(v => waiting.includes(v.status) &&
+    v.window?.startsAt < v.window?.endsAt && v.window.endsAt.getTime() > now)
+    .sort((a, b) => a.window.startsAt.getTime() - b.window.startsAt.getTime())
+  const open = ['booked', 'scheduled', 'in_progress'].includes(job.status)
+  // The ninth row indicates incomplete history. Avoid guessing on an
+  // incomplete or contradictory set of visits.
+  const clear = visits.length < 9 && current.length <= 1 &&
+    visits.every(v => [...waiting, ...working, ...terminal].includes(v.status))
+  const visit = open && clear ? current[0] ?? upcoming[0] : undefined
+  let state = VISIT_TEXT.review
+  if (job.status === 'cancelled') state = VISIT_TEXT.cancelled
+  else if (['completed', 'closed', 'work_complete'].includes(job.status)) state = VISIT_TEXT.done
+  else if (job.status === 'awaiting_inspection') state = VISIT_TEXT.awaiting_inspection
+  else if (job.status === 'on_hold') state = visits[0]?.status === 'no_access' ? VISIT_TEXT.no_access : VISIT_TEXT.on_hold
+  else if (visit) state = VISIT_TEXT[visit.status]
+  else if (open && clear && visits.length && visits.every(v => terminal.includes(v.status))) state = VISIT_TEXT[visits[0].status]
+  const cancelled = state === VISIT_TEXT.cancelled
+  const expected = !!visit && waiting.includes(visit.status)
+  const confirmed = booked && expected && visit.window.startsAt.getTime() > now
   const zone = zoneLabel(company.timeZone)
   const place = company.address?.city ? `${company.address.city} time` : 'local time'
   const windowText = visit?.window ? `${dayText(visit.window.date.toISOString().slice(0, 10), 'long')}, ${visit.window.label} ${zone} (${place})` : ''
@@ -356,7 +383,7 @@ export async function VisitScreen({ code, booked }: { code: string; booked: bool
   const first = String(job.customer?.displayName ?? '').split(' ')[0]
   return (
     <>
-      <PageTitle title={booked && !cancelled ? `You’re booked${first ? `, ${first}` : ''}.` : 'Your visit'} lead={booked && !cancelled ? 'Keep this code. It opens this page any time from Sign in.' : undefined} />
+      <PageTitle title={confirmed ? `You’re booked${first ? `, ${first}` : ''}.` : 'Your visit'} lead={confirmed ? 'Keep this code. It opens this page any time from Sign in.' : undefined} />
       <div className={`${container} mt-8 grid gap-10 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]`}>
         <section>
           <p className="flex items-center gap-2.5 text-[20px] font-bold"><span aria-hidden="true" className={`inline-block size-3 rounded-full ${cancelled ? 'bg-[#c8321e]' : 'bg-[#1e9e4a]'}`} />{state.head}</p>
@@ -368,19 +395,21 @@ export async function VisitScreen({ code, booked }: { code: string; booked: bool
             {job.location ? <div className="flex gap-4 py-3"><dt className="w-36 shrink-0 text-[15px] text-[#3d4347] sm:w-44">Address</dt><dd className="font-bold">{job.location.address1}{job.location.address2 ? `, ${job.location.address2}` : ''}, {job.location.city}, {job.location.state} {job.location.postalCode}</dd></div> : null}
             {tech ? <div className="flex gap-4 py-3"><dt className="w-36 shrink-0 text-[15px] text-[#3d4347] sm:w-44">Technician</dt><dd className="font-bold">{tech.name}{tech.title ? <span className="block text-[15px] font-normal">{tech.title}</span> : null}</dd></div> : null}
             {visit?.status === 'en_route' && visit.etaMinutes ? <div className="flex gap-4 py-3"><dt className="w-36 shrink-0 text-[15px] text-[#3d4347] sm:w-44">Arriving in</dt><dd className="font-bold">About {visit.etaMinutes} minutes</dd></div> : null}
-            {visit?.window && !cancelled ? <div className="flex gap-4 py-3"><dt className="w-36 shrink-0 text-[15px] text-[#3d4347] sm:w-44">Window opens</dt><dd>{timeText(visit.window.startsAt.toISOString(), company.timeZone)}</dd></div> : null}
+            {expected ? <div className="flex gap-4 py-3"><dt className="w-36 shrink-0 text-[15px] text-[#3d4347] sm:w-44">Window opens</dt><dd>{timeText(visit.window.startsAt.toISOString(), company.timeZone)}</dd></div> : null}
           </dl>
         </section>
         <aside className="lg:border-l lg:border-[#d9dcdf] lg:pl-9">
-          <h2 className="text-[20px] font-bold">Need to change or cancel?</h2>
-          <p className="mt-2 text-[17px] leading-snug">Call us with your code and we will move the window or cancel it.</p>
+          <h2 className="text-[20px] font-bold">{expected ? 'Need to change or cancel?' : 'Questions about this visit?'}</h2>
+          <p className="mt-2 text-[17px] leading-snug">{expected ? 'Call us with your code to request a change or cancellation.' : 'Have your visit code ready when you call.'}</p>
           {company.phone ? <a href={company.phoneHref} className={`${quietButton} mt-4`}><Phone className="size-4" fill="currentColor" strokeWidth={0} aria-hidden="true" />{company.phone}</a> : null}
+          {expected || visit?.status === 'en_route' ? <>
           <h2 className="mt-8 text-[20px] font-bold">Before we arrive</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[17px] leading-snug">
             <li>Have an adult (18 or older) at home for the visit.</li>
             <li>Clear a path to the equipment and put pets in another room.</li>
             <li>You approve the price before any work starts.</li>
           </ul>
+          </> : null}
         </aside>
       </div>
     </>
